@@ -1,0 +1,723 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>CajaFlow — Control Diario</title>
+  <meta name="description" content="Sistema de control de flujo de caja empresarial con Firebase y auditoria." />
+  <meta name="theme-color" content="#f2f2f7" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" />
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<style>
+:root {
+  --bg-primary:#f2f2f7;--bg-secondary:#ffffff;--bg-tertiary:#e5e5ea;
+  --glass-bg:rgba(255,255,255,0.78);--glass-border:rgba(255,255,255,0.60);
+  --glass-shadow:0 8px 32px rgba(0,0,0,0.10),0 1px 3px rgba(0,0,0,0.06);
+  --label-primary:#1c1c1e;--label-secondary:rgba(60,60,67,0.80);
+  --label-tertiary:rgba(60,60,67,0.60);--label-quaternary:rgba(60,60,67,0.40);
+  --blue:#007aff;--blue-hover:#0066dd;--blue-tint:rgba(0,122,255,0.12);
+  --green:#34c759;--green-tint:rgba(52,199,89,0.12);
+  --red:#ff3b30;--red-tint:rgba(255,59,48,0.12);
+  --orange:#ff9500;--orange-tint:rgba(255,149,0,0.12);
+  --indigo:#5856d6;--indigo-tint:rgba(88,86,214,0.12);
+  --separator:rgba(60,60,67,0.12);--separator-opaque:#c6c6c8;
+  --radius-sm:10px;--radius-md:14px;--radius-lg:18px;--radius-xl:22px;--radius-2xl:28px;--radius-pill:999px;
+  --ease:cubic-bezier(0.25,0.46,0.45,0.94);--spring:cubic-bezier(0.34,1.56,0.64,1);
+  --font:'Inter',-apple-system,BlinkMacSystemFont,'SF Pro Display',sans-serif;
+  --safe-top:env(safe-area-inset-top,0px);--safe-bottom:env(safe-area-inset-bottom,0px);
+}
+@media (prefers-color-scheme:dark) {
+  :root {
+    --bg-primary:#000;--bg-secondary:#1c1c1e;--bg-tertiary:#2c2c2e;
+    --glass-bg:rgba(28,28,30,0.85);--glass-border:rgba(255,255,255,0.10);
+    --glass-shadow:0 8px 32px rgba(0,0,0,0.45),0 1px 3px rgba(0,0,0,0.25);
+    --label-primary:#fff;--label-secondary:rgba(235,235,245,0.60);
+    --label-tertiary:rgba(235,235,245,0.40);--label-quaternary:rgba(235,235,245,0.20);
+    --separator:rgba(84,84,88,0.65);--separator-opaque:#38383a;
+    --blue-tint:rgba(0,122,255,0.20);--green-tint:rgba(52,199,89,0.20);
+    --red-tint:rgba(255,59,48,0.20);--orange-tint:rgba(255,149,0,0.20);
+  }
+}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html{-webkit-text-size-adjust:100%}
+body{font-family:var(--font);background:var(--bg-primary);color:var(--label-primary);
+  min-height:100dvh;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;
+  padding-top:var(--safe-top);padding-bottom:var(--safe-bottom)}
+::-webkit-scrollbar{width:4px}
+::-webkit-scrollbar-thumb{background:var(--separator-opaque);border-radius:var(--radius-pill)}
+input[type="number"]::-webkit-inner-spin-button,
+input[type="number"]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+input[type="number"]{-moz-appearance:textfield}
+/* NAV */
+.nav-bar{position:sticky;top:var(--safe-top);z-index:50;background:var(--glass-bg);
+  border-bottom:1px solid var(--glass-border);backdrop-filter:blur(24px) saturate(180%);
+  -webkit-backdrop-filter:blur(24px) saturate(180%);padding:14px 20px 12px;
+  display:flex;align-items:center;justify-content:space-between;gap:12px}
+.nav-brand{display:flex;flex-direction:column;gap:1px}
+.nav-title{font-size:20px;font-weight:700;letter-spacing:-0.4px;color:var(--label-primary);line-height:1.2}
+.nav-subtitle{font-size:12px;font-weight:400;color:var(--label-tertiary);letter-spacing:0.1px}
+.nav-status{display:flex;align-items:center;gap:6px;font-size:12px;font-weight:500;
+  padding:5px 10px;border-radius:var(--radius-pill);background:var(--bg-tertiary);
+  color:var(--label-secondary);transition:all 0.3s var(--ease)}
+.nav-status .dot{width:7px;height:7px;border-radius:50%;background:var(--separator-opaque);transition:background 0.3s}
+.nav-status.online .dot{background:var(--green);box-shadow:0 0 0 2px var(--green-tint)}
+.nav-status.online{color:var(--green)}
+.nav-status.offline .dot{background:var(--red)}
+.nav-status.offline{color:var(--red)}
+.nav-status.demo .dot{background:var(--orange)}
+.nav-status.demo{color:var(--orange)}
+/* LAYOUT */
+.app-shell{max-width:540px;margin:0 auto;padding:0 16px 100px}
+.section-header{padding:28px 4px 10px;display:flex;align-items:baseline;justify-content:space-between}
+.section-title{font-size:22px;font-weight:700;letter-spacing:-0.5px;color:var(--label-primary)}
+.section-sub{font-size:13px;font-weight:400;color:var(--label-tertiary)}
+/* SUMMARY CARDS */
+.cards-row{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:6px}
+.stat-card{background:var(--glass-bg);backdrop-filter:blur(20px) saturate(180%);
+  -webkit-backdrop-filter:blur(20px) saturate(180%);border:1px solid var(--glass-border);
+  border-radius:var(--radius-xl);box-shadow:var(--glass-shadow);padding:16px 14px;
+  display:flex;flex-direction:column;gap:6px;transition:transform 0.18s var(--spring)}
+.stat-card:active{transform:scale(0.97)}
+.stat-icon{font-size:22px;line-height:1;margin-bottom:2px}
+.stat-label{font-size:10px;font-weight:600;text-transform:uppercase;letter-spacing:0.5px;
+  color:var(--label-tertiary);line-height:1.3}
+.stat-value{font-size:17px;font-weight:800;letter-spacing:-0.5px;color:var(--label-primary);
+  font-variant-numeric:tabular-nums;line-height:1.1;word-break:break-all}
+.stat-card.blue{background:linear-gradient(145deg,var(--blue-tint),var(--glass-bg));border-color:rgba(0,122,255,0.15)}
+.stat-card.green{background:linear-gradient(145deg,var(--green-tint),var(--glass-bg));border-color:rgba(52,199,89,0.15)}
+.stat-card.red{background:linear-gradient(145deg,var(--red-tint),var(--glass-bg));border-color:rgba(255,59,48,0.15)}
+.stat-card.blue .stat-value{color:var(--blue)}
+.stat-card.green .stat-value{color:var(--green)}
+.stat-card.red .stat-value{color:var(--red)}
+/* FORM CARD */
+.form-card{background:var(--glass-bg);backdrop-filter:blur(20px) saturate(180%);
+  -webkit-backdrop-filter:blur(20px) saturate(180%);border:1px solid var(--glass-border);
+  border-radius:var(--radius-2xl);box-shadow:var(--glass-shadow);overflow:hidden}
+.field-group{padding:6px 0}
+.field-row{display:flex;align-items:center;padding:0 18px;min-height:52px;
+  border-bottom:1px solid var(--separator);gap:10px;transition:background 0.15s}
+.field-row:last-child{border-bottom:none}
+.field-row:focus-within{background:rgba(0,122,255,0.04)}
+.field-icon{font-size:18px;flex-shrink:0;width:28px;text-align:center}
+.field-label{font-size:15px;font-weight:500;color:var(--label-primary);flex:1;white-space:nowrap}
+.field-prefix{font-size:15px;font-weight:500;color:var(--label-tertiary);flex-shrink:0}
+.field-input{flex:1.2;text-align:right;background:transparent;border:none;outline:none;
+  font-size:17px;font-weight:600;font-family:var(--font);color:var(--label-primary);
+  font-variant-numeric:tabular-nums;min-width:0;width:100%}
+.field-input::placeholder{color:var(--label-quaternary);font-weight:400}
+.field-input.income-input:focus{color:var(--green)}
+.field-input.expense-input:focus{color:var(--red)}
+.field-textarea{flex:1;background:transparent;border:none;outline:none;font-size:15px;
+  font-weight:400;font-family:var(--font);color:var(--label-primary);resize:none;
+  padding:14px 0;min-height:70px}
+.field-textarea::placeholder{color:var(--label-quaternary)}
+.section-divider{height:1px;background:var(--separator);margin:0}
+.section-tag{padding:12px 18px 0;display:flex;align-items:center;gap:8px}
+.tag-pill{font-size:11px;font-weight:700;letter-spacing:0.6px;text-transform:uppercase;
+  padding:3px 10px;border-radius:var(--radius-pill)}
+.tag-income{background:var(--green-tint);color:var(--green)}
+.tag-expense{background:var(--red-tint);color:var(--red)}
+.tag-notes{background:var(--orange-tint);color:var(--orange)}
+/* TOTALS BAR */
+.totals-bar{background:linear-gradient(135deg,rgba(0,122,255,0.08) 0%,rgba(88,86,214,0.08) 100%);
+  border-top:1px solid var(--separator);padding:16px 18px;
+  display:grid;grid-template-columns:1fr 1px 1fr 1px 1fr;gap:0;align-items:center}
+.total-item{display:flex;flex-direction:column;align-items:center;gap:3px;padding:0 6px}
+.total-lbl{font-size:10px;font-weight:600;text-transform:uppercase;letter-spacing:0.5px;color:var(--label-tertiary)}
+.total-val{font-size:15px;font-weight:800;letter-spacing:-0.4px;font-variant-numeric:tabular-nums;color:var(--label-primary)}
+.total-val.green{color:var(--green)}.total-val.red{color:var(--red)}.total-val.blue{color:var(--blue)}
+.totals-sep{width:1px;height:28px;background:var(--separator)}
+/* SAVE BUTTON */
+.save-wrap{padding:14px 18px 18px}
+.btn-save{width:100%;padding:16px 20px;background:var(--blue);color:white;font-size:17px;
+  font-weight:700;font-family:var(--font);border:none;border-radius:var(--radius-xl);
+  cursor:pointer;letter-spacing:-0.2px;transition:all 0.18s var(--ease);
+  box-shadow:0 4px 16px rgba(0,122,255,0.30);-webkit-tap-highlight-color:transparent}
+.btn-save:hover{background:var(--blue-hover);transform:translateY(-1px);box-shadow:0 6px 22px rgba(0,122,255,0.40)}
+.btn-save:active{transform:scale(0.98)}
+/* HISTORY */
+.history-list{display:flex;flex-direction:column;gap:10px}
+.history-empty{background:var(--glass-bg);border:1px solid var(--glass-border);
+  border-radius:var(--radius-2xl);padding:40px 24px;text-align:center;color:var(--label-tertiary)}
+.history-empty-icon{font-size:44px;margin-bottom:10px}
+.history-empty-text{font-size:15px;font-weight:500}
+.record-card{background:var(--glass-bg);backdrop-filter:blur(20px) saturate(180%);
+  -webkit-backdrop-filter:blur(20px) saturate(180%);border:1px solid var(--glass-border);
+  border-radius:var(--radius-xl);box-shadow:var(--glass-shadow);overflow:hidden;
+  animation:slideUp 0.28s var(--spring) backwards}
+@keyframes slideUp{from{opacity:0;transform:translateY(18px) scale(0.97)}to{opacity:1;transform:translateY(0) scale(1)}}
+.record-header{display:flex;align-items:center;justify-content:space-between;
+  padding:14px 16px 10px;border-bottom:1px solid var(--separator)}
+.record-meta{display:flex;flex-direction:column;gap:2px}
+.record-date{font-size:13px;font-weight:700;color:var(--label-primary);letter-spacing:-0.2px}
+.record-time{font-size:12px;font-weight:400;color:var(--label-tertiary)}
+.record-actions{display:flex;gap:6px}
+.btn-record{display:flex;align-items:center;justify-content:center;width:32px;height:32px;
+  border-radius:var(--radius-md);border:1px solid var(--separator);background:var(--bg-tertiary);
+  cursor:pointer;font-size:14px;transition:all 0.15s var(--ease);-webkit-tap-highlight-color:transparent}
+.btn-record.edit{background:var(--blue-tint);border-color:rgba(0,122,255,0.2)}
+.btn-record.delete{background:var(--red-tint);border-color:rgba(255,59,48,0.2)}
+.btn-record.edit:active{transform:scale(0.9);background:rgba(0,122,255,0.3)}
+.btn-record.delete:active{transform:scale(0.9);background:rgba(255,59,48,0.3)}
+.record-body{padding:12px 16px;display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.record-field{display:flex;flex-direction:column;gap:2px}
+.rec-lbl{font-size:10px;font-weight:600;text-transform:uppercase;letter-spacing:0.4px;color:var(--label-tertiary)}
+.rec-val{font-size:14px;font-weight:700;color:var(--label-primary);font-variant-numeric:tabular-nums}
+.rec-val.blue{color:var(--blue)}.rec-val.green{color:var(--green)}.rec-val.red{color:var(--red)}
+.record-footer{background:rgba(0,0,0,0.02);border-top:1px solid var(--separator);
+  padding:8px 16px;display:flex;justify-content:space-between;align-items:center;gap:8px}
+@media(prefers-color-scheme:dark){.record-footer{background:rgba(255,255,255,0.02)}}
+.ventas-badge{font-size:12px;font-weight:700;color:var(--blue);background:var(--blue-tint);
+  padding:4px 10px;border-radius:var(--radius-pill)}
+.record-notes{font-size:12px;color:var(--label-tertiary);font-style:italic;flex:1;
+  text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* MODALS */
+.modal-overlay{position:fixed;inset:0;background:rgba(0,0,0,0.45);backdrop-filter:blur(8px);
+  -webkit-backdrop-filter:blur(8px);z-index:200;display:flex;align-items:center;
+  justify-content:center;padding:24px;opacity:0;pointer-events:none;transition:opacity 0.22s var(--ease)}
+.modal-overlay.open{opacity:1;pointer-events:all}
+.modal{background:var(--glass-bg);backdrop-filter:blur(40px) saturate(200%);
+  -webkit-backdrop-filter:blur(40px) saturate(200%);border:1px solid var(--glass-border);
+  border-radius:var(--radius-2xl);box-shadow:0 24px 60px rgba(0,0,0,0.22),0 1px 3px rgba(0,0,0,0.08);
+  width:100%;max-width:320px;overflow:hidden;transform:scale(0.88) translateY(20px);
+  transition:transform 0.28s var(--spring)}
+.modal-overlay.open .modal{transform:scale(1) translateY(0)}
+.modal-body{padding:26px 22px 20px;text-align:center}
+.modal-icon{font-size:42px;margin-bottom:12px}
+.modal-title{font-size:17px;font-weight:700;color:var(--label-primary);margin-bottom:8px;letter-spacing:-0.2px}
+.modal-message{font-size:13px;font-weight:400;color:var(--label-secondary);line-height:1.5}
+.modal-details{background:var(--bg-tertiary);border-radius:var(--radius-md);padding:12px 14px;
+  margin-top:14px;font-size:13px;color:var(--label-secondary);text-align:left;line-height:1.7}
+.modal-input-wrap{margin-top:14px}
+.modal-input{width:100%;background:var(--bg-tertiary);border:1.5px solid var(--separator);
+  border-radius:var(--radius-md);padding:12px 14px;font-size:24px;font-family:var(--font);
+  font-weight:700;letter-spacing:8px;color:var(--label-primary);text-align:center;outline:none;
+  transition:border-color 0.18s}
+.modal-input:focus{border-color:var(--blue)}
+.modal-input.error{border-color:var(--red);animation:shake 0.35s var(--ease)}
+@keyframes shake{0%,100%{transform:translateX(0)}25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
+.modal-footer{border-top:1px solid var(--separator);display:flex}
+.modal-btn{flex:1;padding:14px 12px;font-size:17px;font-weight:400;font-family:var(--font);
+  background:transparent;border:none;cursor:pointer;color:var(--blue);transition:background 0.12s;
+  -webkit-tap-highlight-color:transparent}
+.modal-btn+.modal-btn{border-left:1px solid var(--separator)}
+.modal-btn.bold{font-weight:700}
+.modal-btn.danger{color:var(--red)}
+.modal-btn:active{background:var(--bg-tertiary)}
+/* EDIT SHEET */
+.edit-form-overlay{position:fixed;inset:0;background:rgba(0,0,0,0.50);backdrop-filter:blur(10px);
+  -webkit-backdrop-filter:blur(10px);z-index:150;display:flex;align-items:flex-end;
+  opacity:0;pointer-events:none;transition:opacity 0.24s var(--ease)}
+.edit-form-overlay.open{opacity:1;pointer-events:all}
+.edit-sheet{width:100%;background:var(--bg-secondary);border-radius:var(--radius-2xl) var(--radius-2xl) 0 0;
+  padding:20px 20px calc(20px + var(--safe-bottom));max-height:88dvh;overflow-y:auto;
+  transform:translateY(100%);transition:transform 0.3s var(--spring);
+  box-shadow:0 -12px 48px rgba(0,0,0,0.18)}
+.edit-form-overlay.open .edit-sheet{transform:translateY(0)}
+.edit-handle{width:40px;height:4px;background:var(--separator-opaque);border-radius:var(--radius-pill);margin:0 auto 18px}
+.edit-title{font-size:18px;font-weight:700;color:var(--label-primary);margin-bottom:16px;letter-spacing:-0.3px}
+.edit-fields{display:flex;flex-direction:column;gap:10px;margin-bottom:16px}
+.edit-field{display:flex;flex-direction:column;gap:4px}
+.edit-label{font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:0.5px;color:var(--label-tertiary);padding-left:4px}
+.edit-input{background:var(--bg-tertiary);border:1.5px solid var(--separator);border-radius:var(--radius-md);
+  padding:12px 14px;font-size:16px;font-weight:500;font-family:var(--font);color:var(--label-primary);
+  outline:none;transition:border-color 0.18s}
+.edit-input:focus{border-color:var(--blue)}
+.edit-textarea{background:var(--bg-tertiary);border:1.5px solid var(--separator);border-radius:var(--radius-md);
+  padding:12px 14px;font-size:15px;font-family:var(--font);color:var(--label-primary);outline:none;resize:none;min-height:80px;transition:border-color 0.18s}
+.edit-textarea:focus{border-color:var(--blue)}
+.edit-actions{display:flex;gap:10px}
+.btn-edit-cancel{flex:1;padding:14px;background:var(--bg-tertiary);border:none;border-radius:var(--radius-xl);
+  font-size:16px;font-weight:600;font-family:var(--font);color:var(--label-secondary);cursor:pointer}
+.btn-edit-save{flex:2;padding:14px;background:var(--blue);border:none;border-radius:var(--radius-xl);
+  font-size:16px;font-weight:700;font-family:var(--font);color:white;cursor:pointer;
+  box-shadow:0 4px 14px rgba(0,122,255,0.30);transition:all 0.15s var(--ease)}
+.btn-edit-save:hover{background:var(--blue-hover)}
+.btn-edit-save:active{transform:scale(0.97)}
+/* TOAST */
+.toast-container{position:fixed;bottom:calc(24px + var(--safe-bottom));left:50%;
+  transform:translateX(-50%);z-index:300;display:flex;flex-direction:column-reverse;
+  gap:8px;align-items:center;pointer-events:none}
+.toast{background:var(--label-primary);color:var(--bg-secondary);font-size:14px;font-weight:500;
+  padding:12px 20px;border-radius:var(--radius-pill);box-shadow:0 8px 24px rgba(0,0,0,0.25);
+  white-space:nowrap;max-width:calc(100vw - 48px);overflow:hidden;text-overflow:ellipsis;
+  opacity:0;transform:translateY(20px) scale(0.9);
+  animation:toastIn 0.3s var(--spring) forwards,toastOut 0.3s var(--ease) 2.8s forwards}
+@keyframes toastIn{to{opacity:1;transform:translateY(0) scale(1)}}
+@keyframes toastOut{to{opacity:0;transform:translateY(12px) scale(0.95)}}
+/* SKELETON */
+.skeleton{background:linear-gradient(90deg,var(--bg-tertiary) 25%,var(--separator) 50%,var(--bg-tertiary) 75%);
+  background-size:200% 100%;animation:shimmer 1.4s infinite;border-radius:var(--radius-md)}
+@keyframes shimmer{0%{background-position:200% 0}100%{background-position:-200% 0}}
+.sk-card{height:110px;border-radius:var(--radius-xl)}
+.hidden{display:none!important}
+@media(min-width:600px){.app-shell{padding:0 24px 80px}.record-body{grid-template-columns:repeat(5,1fr)}}
+</style>
+</head>
+<body>
+<nav class="nav-bar">
+  <div class="nav-brand">
+    <span class="nav-title">💰 CajaFlow</span>
+    <span class="nav-subtitle">Control de Caja Diario</span>
+  </div>
+  <div class="nav-status" id="navStatus">
+    <span class="dot"></span>
+    <span id="navStatusText">Conectando…</span>
+  </div>
+</nav>
+<div class="app-shell">
+  <div class="section-header" style="padding-top:20px">
+    <span class="section-title">Resumen</span>
+    <span class="section-sub" id="recordCount">0 registros</span>
+  </div>
+  <div class="cards-row" id="cardsRow">
+    <div class="stat-card skeleton sk-card"></div>
+    <div class="stat-card skeleton sk-card"></div>
+    <div class="stat-card skeleton sk-card"></div>
+  </div>
+  <div class="section-header">
+    <span class="section-title">Nuevo Cierre</span>
+    <span class="section-sub" id="liveDateLabel"></span>
+  </div>
+  <div class="form-card">
+    <div class="section-tag"><span class="tag-pill tag-income">Ingresos</span></div>
+    <div class="field-group">
+      <div class="field-row">
+        <span class="field-icon">💵</span>
+        <label class="field-label" for="fCaja">Caja</label>
+        <span class="field-prefix">$</span>
+        <input class="field-input income-input" type="number" id="fCaja" placeholder="0.00" min="0" step="0.01" aria-label="Caja efectivo para vuelto" />
+      </div>
+      <div class="field-row">
+        <span class="field-icon">🏦</span>
+        <label class="field-label" for="fGuardado">Guardado</label>
+        <span class="field-prefix">$</span>
+        <input class="field-input income-input" type="number" id="fGuardado" placeholder="0.00" min="0" step="0.01" aria-label="Dinero resguardado" />
+      </div>
+      <div class="field-row">
+        <span class="field-icon">📲</span>
+        <label class="field-label" for="fTransferencias">Transferencias</label>
+        <span class="field-prefix">$</span>
+        <input class="field-input income-input" type="number" id="fTransferencias" placeholder="0.00" min="0" step="0.01" aria-label="Transferencias" />
+      </div>
+    </div>
+    <div class="section-divider"></div>
+    <div class="section-tag"><span class="tag-pill tag-expense">Egresos</span></div>
+    <div class="field-group">
+      <div class="field-row">
+        <span class="field-icon">🚚</span>
+        <label class="field-label" for="fProveedores">Proveedores</label>
+        <span class="field-prefix">$</span>
+        <input class="field-input expense-input" type="number" id="fProveedores" placeholder="0.00" min="0" step="0.01" aria-label="Pago a proveedores" />
+      </div>
+      <div class="field-row">
+        <span class="field-icon">🎓</span>
+        <label class="field-label" for="fGastos">Gastos (Univ.)</label>
+        <span class="field-prefix">$</span>
+        <input class="field-input expense-input" type="number" id="fGastos" placeholder="0.00" min="0" step="0.01" aria-label="Gastos personales universidad" />
+      </div>
+    </div>
+    <div class="section-divider"></div>
+    <div class="section-tag"><span class="tag-pill tag-notes">Notas</span></div>
+    <div class="field-group">
+      <div class="field-row" style="align-items:flex-start">
+        <span class="field-icon" style="padding-top:14px">📝</span>
+        <textarea class="field-textarea" id="fNotas" placeholder="Observaciones del dia, detalles de proveedores, eventos especiales…" aria-label="Notas del cierre"></textarea>
+      </div>
+    </div>
+    <div class="totals-bar">
+      <div class="total-item">
+        <span class="total-lbl">Ingresos</span>
+        <span class="total-val green" id="liveIngresos">$0.00</span>
+      </div>
+      <div class="totals-sep"></div>
+      <div class="total-item">
+        <span class="total-lbl">Egresos</span>
+        <span class="total-val red" id="liveEgresos">$0.00</span>
+      </div>
+      <div class="totals-sep"></div>
+      <div class="total-item">
+        <span class="total-lbl">Ventas</span>
+        <span class="total-val blue" id="liveVentas">$0.00</span>
+      </div>
+    </div>
+    <div class="save-wrap">
+      <button class="btn-save" id="btnSave" type="button">Guardar Cierre del Dia</button>
+    </div>
+  </div>
+  <div class="section-header">
+    <span class="section-title">Historial</span>
+  </div>
+  <div class="history-list" id="historyList">
+    <div class="history-empty" id="historyEmpty">
+      <div class="history-empty-icon">📭</div>
+      <div class="history-empty-text">No hay registros aun.<br>Guarda tu primer cierre!</div>
+    </div>
+  </div>
+</div>
+<!-- MODAL CONFIRMAR GUARDADO -->
+<div class="modal-overlay" id="modalSave" role="dialog" aria-modal="true" aria-labelledby="mSaveTitle">
+  <div class="modal">
+    <div class="modal-body">
+      <div class="modal-icon">🔐</div>
+      <div class="modal-title" id="mSaveTitle">Confirmar Guardado?</div>
+      <div class="modal-message">Revisa que los montos sean correctos antes de confirmar.</div>
+      <div class="modal-details" id="mSaveDetails">—</div>
+    </div>
+    <div class="modal-footer">
+      <button class="modal-btn" id="mSaveCancel">Cancelar</button>
+      <button class="modal-btn bold" id="mSaveConfirm">Guardar</button>
+    </div>
+  </div>
+</div>
+<!-- MODAL PIN -->
+<div class="modal-overlay" id="modalPin" role="dialog" aria-modal="true" aria-labelledby="mPinTitle">
+  <div class="modal">
+    <div class="modal-body">
+      <div class="modal-icon" id="mPinIcon">🛡️</div>
+      <div class="modal-title" id="mPinTitle">Acceso Restringido</div>
+      <div class="modal-message" id="mPinMsg">Ingresa el PIN de administrador para continuar.</div>
+      <div class="modal-input-wrap">
+        <input class="modal-input" type="password" inputmode="numeric"
+          id="pinInput" maxlength="4" placeholder="••••" autocomplete="off" aria-label="PIN de administrador" />
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="modal-btn danger" id="mPinCancel">Cancelar</button>
+      <button class="modal-btn bold" id="mPinConfirm">Confirmar</button>
+    </div>
+  </div>
+</div>
+<!-- SHEET EDITAR -->
+<div class="edit-form-overlay" id="editOverlay">
+  <div class="edit-sheet">
+    <div class="edit-handle"></div>
+    <div class="edit-title">✏️ Editar Registro</div>
+    <div class="edit-fields">
+      <div class="edit-field"><label class="edit-label" for="eCaja">💵 Caja</label><input class="edit-input" type="number" id="eCaja" min="0" step="0.01" placeholder="0.00" /></div>
+      <div class="edit-field"><label class="edit-label" for="eGuardado">🏦 Guardado</label><input class="edit-input" type="number" id="eGuardado" min="0" step="0.01" placeholder="0.00" /></div>
+      <div class="edit-field"><label class="edit-label" for="eTransferencias">📲 Transferencias</label><input class="edit-input" type="number" id="eTransferencias" min="0" step="0.01" placeholder="0.00" /></div>
+      <div class="edit-field"><label class="edit-label" for="eProveedores">🚚 Proveedores</label><input class="edit-input" type="number" id="eProveedores" min="0" step="0.01" placeholder="0.00" /></div>
+      <div class="edit-field"><label class="edit-label" for="eGastos">🎓 Gastos Personales</label><input class="edit-input" type="number" id="eGastos" min="0" step="0.01" placeholder="0.00" /></div>
+      <div class="edit-field"><label class="edit-label" for="eNotas">📝 Notas</label><textarea class="edit-textarea" id="eNotas" placeholder="Notas…"></textarea></div>
+    </div>
+    <div class="edit-actions">
+      <button class="btn-edit-cancel" id="editCancel">Cancelar</button>
+      <button class="btn-edit-save" id="editSave">💾 Guardar Cambios</button>
+    </div>
+  </div>
+</div>
+<div class="toast-container" id="toastContainer"></div>
+<script>
+'use strict';
+/* ================================================================
+   CAJAFLOW v2 — app.js (embedded)
+   Firebase Firestore v10 (compat SDK via CDN)
+
+   WEBHOOK DE AUDITORIA:
+   Cada vez que se edita o elimina un registro, se dispara un POST
+   a la URL configurada en WEBHOOK_URL.
+   Conecta esa URL en Zapier o Make.com para:
+     - Enviar correo a: aikewalker52@gmail.com, heidymsh@gmail.com
+     - Enviar WhatsApp a: +593991798223, +593939352099
+================================================================ */
+
+/* ── 1. CONFIGURACION FIREBASE ── */
+const FIREBASE_CONFIG = {
+  apiKey:            "AIzaSyCauStR5hBnVH_tFJnQHh0uaAKbzj1hdMo",
+  authDomain:        "caja-local-sigchos.firebaseapp.com",
+  projectId:         "caja-local-sigchos",
+  storageBucket:     "caja-local-sigchos.firebasestorage.app",
+  messagingSenderId: "970284747340",
+  appId:             "1:970284747340:web:1980753a9d43523650c2e9"
+};
+const COLLECTION = "cierres_caja";
+
+/* ── 2. PIN Y WEBHOOK ── */
+const ADMIN_PIN   = "1234";    // Cambiar antes de produccion
+const WEBHOOK_URL = "https://hook.us2.make.com/1w7nxwsrot77wy4ty56x1tj3b2sho6pe";  // Make.com -> Correo + WhatsApp
+
+/* ── 3. ESTADO ── */
+const State = { records:[], isDemo:false, pendingAction:null, editingRecord:null };
+let db;
+
+/* ── 4. FIREBASE INIT ── */
+function initFirebase() {
+  try {
+    if (!FIREBASE_CONFIG.apiKey) {
+      console.warn("[CajaFlow] Sin credenciales Firebase -> Modo DEMO");
+      setStatus("demo","Demo"); loadDemoData(); return;
+    }
+    const app = firebase.initializeApp(FIREBASE_CONFIG);
+    db = firebase.firestore(app);
+    db.enablePersistence({synchronizeTabs:true}).catch(e=>console.warn("[CF] Persistencia:",e.code));
+    setStatus("online","Conectado");
+    subscribeRecords();
+  } catch(e) {
+    console.error("[CajaFlow] Firebase error:",e);
+    setStatus("offline","Sin conexion");
+    toast("Error de conexion con Firebase","error");
+  }
+}
+
+/* ── 5. STATUS ── */
+function setStatus(cls,txt) {
+  const el=document.getElementById('navStatus');
+  el.className='nav-status '+cls;
+  document.getElementById('navStatusText').textContent=txt;
+}
+
+/* ── 6. FIRESTORE REALTIME ── */
+function subscribeRecords() {
+  db.collection(COLLECTION).orderBy("timestamp","desc")
+    .onSnapshot(snap=>{
+      State.records = snap.docs.map(d=>({id:d.id,...d.data()}));
+      renderAll(); setStatus("online","Conectado");
+    }, err=>{
+      console.error("[CF] onSnapshot:",err);
+      setStatus("offline","Sin conexion");
+      toast("Sin conexion, mostrando cache","warn");
+    });
+}
+
+/* ── 7. MODO DEMO ── */
+function loadDemoData() {
+  State.isDemo=true;
+  const now=new Date(), ayer=new Date(now); ayer.setDate(now.getDate()-1);
+  State.records=[
+    {id:"d1",timestamp:{toDate:()=>now},caja:150,guardado:400,transferencias:220,proveedores:180,gastos:60,totalIngresos:770,totalEgresos:240,totalVentas:1010,notas:"Dia de demo"},
+    {id:"d2",timestamp:{toDate:()=>ayer},caja:100,guardado:300,transferencias:150,proveedores:90,gastos:30,totalIngresos:550,totalEgresos:120,totalVentas:670,notas:""}
+  ];
+  renderAll();
+}
+
+/* ── 8. LOGICA SUMA INVERSA (Opcion B) ──────────────────────
+   Ventas Totales = Caja + Guardado + Transferencias + Proveedores + Gastos
+   Razon: todo el dinero gestionado (incluido lo que se gasto) refleja la venta total.
+────────────────────────────────────────────────────────── */
+function calc(d) {
+  const caja=+d.caja||0, guardado=+d.guardado||0, trans=+d.transferencias||0;
+  const prov=+d.proveedores||0, gastos=+d.gastos||0;
+  return { caja, guardado, transferencias:trans, proveedores:prov, gastos,
+           totalIngresos:caja+guardado+trans,
+           totalEgresos:prov+gastos,
+           totalVentas:caja+guardado+trans+prov+gastos };
+}
+
+/* ── 9. FORM HELPERS ── */
+function formData() {
+  return { caja:$id('fCaja').value, guardado:$id('fGuardado').value,
+           transferencias:$id('fTransferencias').value,
+           proveedores:$id('fProveedores').value, gastos:$id('fGastos').value,
+           notas:$id('fNotas').value.trim() };
+}
+function clearForm() {
+  ['fCaja','fGuardado','fTransferencias','fProveedores','fGastos'].forEach(id=>$id(id).value='');
+  $id('fNotas').value=''; updateLive();
+}
+function updateLive() {
+  const c=calc(formData());
+  $id('liveIngresos').textContent=fmt(c.totalIngresos);
+  $id('liveEgresos').textContent=fmt(c.totalEgresos);
+  $id('liveVentas').textContent=fmt(c.totalVentas);
+}
+
+/* ── 10. SAVE FLOW ── */
+$id('btnSave').addEventListener('click',()=>{
+  const c=calc(formData());
+  if(c.totalVentas===0){toast("Ingresa al menos un monto","warn");return;}
+  $id('mSaveDetails').innerHTML=
+    "<strong>Ingresos:</strong> "+fmt(c.totalIngresos)+"<br>"+
+    "&nbsp;Caja: "+fmt(c.caja)+" | Guardado: "+fmt(c.guardado)+" | Transfer.: "+fmt(c.transferencias)+"<br>"+
+    "<strong>Egresos:</strong> "+fmt(c.totalEgresos)+"<br>"+
+    "&nbsp;Proveedores: "+fmt(c.proveedores)+" | Gastos: "+fmt(c.gastos)+"<br>"+
+    "<strong style='color:var(--blue)'>Ventas Totales: "+fmt(c.totalVentas)+"</strong>";
+  openModal('modalSave');
+});
+$id('mSaveConfirm').addEventListener('click',async()=>{
+  closeModal('modalSave');
+  const raw=formData(), c=calc(raw);
+  const payload={...c, notas:raw.notas, createdAt:new Date().toISOString(),
+    timestamp: State.isDemo ? {toDate:()=>new Date()} : firebase.firestore.FieldValue.serverTimestamp()};
+  try {
+    if(State.isDemo){State.records.unshift({id:'d'+Date.now(),...payload});renderAll();}
+    else await db.collection(COLLECTION).add(payload);
+    clearForm(); toast("Cierre guardado");
+  } catch(e){ console.error(e); toast("Error al guardar","error"); }
+});
+$id('mSaveCancel').addEventListener('click',()=>closeModal('modalSave'));
+
+/* ── 11. PIN FLOW ── */
+function requestPin(type,record) {
+  State.pendingAction={type,record};
+  $id('mPinIcon').textContent = type==='edit'?'✏️':'🗑️';
+  $id('mPinTitle').textContent = type==='edit'?'Editar Registro':'Eliminar Registro';
+  $id('mPinMsg').textContent = (type==='edit'?'Se modificara':'Se eliminara permanentemente')+
+    ' el registro del '+fmtDate(record.timestamp?.toDate())+'. Ingresa el PIN de administrador.';
+  $id('pinInput').value=''; $id('pinInput').classList.remove('error');
+  openModal('modalPin');
+}
+function verifyPin() {
+  const inp=$id('pinInput'), pin=inp.value;
+  if(pin!==ADMIN_PIN){
+    inp.classList.add('error'); inp.value='';
+    setTimeout(()=>inp.classList.remove('error'),400);
+    toast("PIN incorrecto","error"); return;
+  }
+  closeModal('modalPin');
+  const {type,record}=State.pendingAction;
+  if(type==='delete') doDelete(record);
+  if(type==='edit')   openEditSheet(record);
+}
+$id('mPinConfirm').addEventListener('click',verifyPin);
+$id('pinInput').addEventListener('keyup',e=>{ if(e.key==='Enter') verifyPin(); });
+$id('mPinCancel').addEventListener('click',()=>{ State.pendingAction=null; closeModal('modalPin'); });
+
+/* ── 12. DELETE ── */
+async function doDelete(record) {
+  const old=snap(record);
+  try {
+    if(State.isDemo){State.records=State.records.filter(r=>r.id!==record.id);renderAll();}
+    else await db.collection(COLLECTION).doc(record.id).delete();
+    toast("Registro eliminado");
+    webhook({accion:"ELIMINACION",fechaHora:new Date().toISOString(),registroId:record.id,valorAnterior:old,valorNuevo:null});
+  } catch(e){ console.error(e); toast("Error al eliminar","error"); }
+}
+
+/* ── 13. EDIT SHEET ── */
+function openEditSheet(record) {
+  State.editingRecord=record;
+  $id('eCaja').value=record.caja||'';
+  $id('eGuardado').value=record.guardado||'';
+  $id('eTransferencias').value=record.transferencias||'';
+  $id('eProveedores').value=record.proveedores||'';
+  $id('eGastos').value=record.gastos||'';
+  $id('eNotas').value=record.notas||'';
+  $id('editOverlay').classList.add('open');
+}
+$id('editCancel').addEventListener('click',()=>{
+  State.editingRecord=null; $id('editOverlay').classList.remove('open');
+});
+$id('editSave').addEventListener('click',async()=>{
+  const record=State.editingRecord; if(!record) return;
+  const old=snap(record);
+  const raw={caja:$id('eCaja').value,guardado:$id('eGuardado').value,
+             transferencias:$id('eTransferencias').value,proveedores:$id('eProveedores').value,
+             gastos:$id('eGastos').value,notas:$id('eNotas').value.trim()};
+  const c=calc(raw);
+  const update={...c,notas:raw.notas,updatedAt:new Date().toISOString()};
+  try {
+    if(State.isDemo){ const i=State.records.findIndex(r=>r.id===record.id); if(i>=0) State.records[i]={...State.records[i],...update}; renderAll(); }
+    else await db.collection(COLLECTION).doc(record.id).update(update);
+    State.editingRecord=null; $id('editOverlay').classList.remove('open');
+    toast("Registro actualizado");
+    webhook({accion:"EDICION",fechaHora:new Date().toISOString(),registroId:record.id,valorAnterior:old,valorNuevo:update});
+  } catch(e){ console.error(e); toast("Error al actualizar","error"); }
+});
+
+/* ── 14. WEBHOOK AUDITORIA ──────────────────────────────────
+   Se ejecuta al Editar o Eliminar cualquier registro.
+   Conectar WEBHOOK_URL en Zapier/Make.com para notificar a:
+     Correo -> aikewalker52@gmail.com, heidymsh@gmail.com
+     WhatsApp -> +593991798223, +593939352099
+────────────────────────────────────────────────────────── */
+async function webhook(payload) {
+  if(!WEBHOOK_URL){console.info("[CF] Webhook no configurado:",payload);return;}
+  try {
+    const r=await fetch(WEBHOOK_URL,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
+    if(!r.ok) throw new Error("HTTP "+r.status);
+  } catch(e){ console.error("[CF] Webhook error:",e); }
+}
+function snap(r) {
+  return {caja:r.caja,guardado:r.guardado,transferencias:r.transferencias,
+          proveedores:r.proveedores,gastos:r.gastos,totalVentas:r.totalVentas,
+          notas:r.notas,fecha:fmtDate(r.timestamp?.toDate())};
+}
+
+/* ── 15. RENDER ── */
+function renderAll(){ renderDashboard(); renderHistory(); }
+function renderDashboard() {
+  const R=State.records;
+  const sumV=R.reduce((s,r)=>s+(r.totalVentas||0),0);
+  const sumG=R.reduce((s,r)=>s+(r.guardado||0),0);
+  const sumE=R.reduce((s,r)=>s+(r.totalEgresos||0),0);
+  $id('recordCount').textContent=R.length+' registro'+(R.length!==1?'s':'');
+  $id('cardsRow').innerHTML=
+    '<div class="stat-card blue"><div class="stat-icon">📊</div><div class="stat-label">Ventas Totales</div><div class="stat-value">'+fmt(sumV)+'</div></div>'+
+    '<div class="stat-card green"><div class="stat-icon">🏦</div><div class="stat-label">Total Guardado</div><div class="stat-value">'+fmt(sumG)+'</div></div>'+
+    '<div class="stat-card red"><div class="stat-icon">💸</div><div class="stat-label">Total Egresos</div><div class="stat-value">'+fmt(sumE)+'</div></div>';
+}
+function renderHistory() {
+  const list=$id('historyList'), empty=$id('historyEmpty');
+  list.querySelectorAll('.record-card').forEach(e=>e.remove());
+  if(State.records.length===0){empty.classList.remove('hidden');return;}
+  empty.classList.add('hidden');
+  State.records.forEach((rec,i)=>list.appendChild(buildCard(rec,i)));
+}
+function buildCard(rec,i) {
+  const date=rec.timestamp?.toDate?rec.timestamp.toDate():new Date();
+  const div=document.createElement('div');
+  div.className='record-card';
+  div.style.animationDelay=Math.min(i*40,300)+'ms';
+  div.innerHTML=
+    '<div class="record-header">'+
+      '<div class="record-meta">'+
+        '<span class="record-date">'+fmtDate(date)+'</span>'+
+        '<span class="record-time">'+fmtTime(date)+'</span>'+
+      '</div>'+
+      '<div class="record-actions">'+
+        '<button class="btn-record edit" title="Editar">✏️</button>'+
+        '<button class="btn-record delete" title="Eliminar">🗑️</button>'+
+      '</div>'+
+    '</div>'+
+    '<div class="record-body">'+
+      '<div class="record-field"><span class="rec-lbl">💵 Caja</span><span class="rec-val green">'+fmt(rec.caja)+'</span></div>'+
+      '<div class="record-field"><span class="rec-lbl">🏦 Guardado</span><span class="rec-val green">'+fmt(rec.guardado)+'</span></div>'+
+      '<div class="record-field"><span class="rec-lbl">📲 Transfer.</span><span class="rec-val green">'+fmt(rec.transferencias)+'</span></div>'+
+      '<div class="record-field"><span class="rec-lbl">🚚 Prov.</span><span class="rec-val red">'+fmt(rec.proveedores)+'</span></div>'+
+      '<div class="record-field"><span class="rec-lbl">🎓 Gastos</span><span class="rec-val red">'+fmt(rec.gastos)+'</span></div>'+
+    '</div>'+
+    '<div class="record-footer">'+
+      '<span class="ventas-badge">Ventas: '+fmt(rec.totalVentas)+'</span>'+
+      (rec.notas?'<span class="record-notes" title="'+esc(rec.notas)+'">'+esc(rec.notas)+'</span>':'')+
+    '</div>';
+  div.querySelector('.btn-record.edit').addEventListener('click',()=>requestPin('edit',rec));
+  div.querySelector('.btn-record.delete').addEventListener('click',()=>requestPin('delete',rec));
+  return div;
+}
+
+/* ── 16. MODALS ── */
+function openModal(id){ $id(id).classList.add('open'); const inp=$id(id).querySelector('input'); if(inp) setTimeout(()=>inp.focus(),300); }
+function closeModal(id){ $id(id).classList.remove('open'); }
+['modalSave','modalPin'].forEach(id=>{ $id(id).addEventListener('click',function(e){if(e.target===this)closeModal(id);}); });
+$id('editOverlay').addEventListener('click',function(e){if(e.target===this){State.editingRecord=null;this.classList.remove('open');}});
+
+/* ── 17. TOAST ── */
+function toast(msg){
+  const c=$id('toastContainer'), t=document.createElement('div');
+  t.className='toast'; t.textContent=msg; c.appendChild(t);
+  setTimeout(()=>{ if(t.parentNode) t.parentNode.removeChild(t); },3300);
+}
+
+/* ── 18. UTILS ── */
+function $id(id){ return document.getElementById(id); }
+function fmt(n){ return '$'+(+n||0).toLocaleString('es-EC',{minimumFractionDigits:2,maximumFractionDigits:2}); }
+function fmtDate(d){ if(!d) return '-'; return d.toLocaleDateString('es-EC',{weekday:'short',day:'2-digit',month:'short',year:'numeric'}); }
+function fmtTime(d){ if(!d) return ''; return d.toLocaleTimeString('es-EC',{hour:'2-digit',minute:'2-digit'}); }
+function esc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+function updateDate(){ $id('liveDateLabel').textContent=fmtDate(new Date())+' '+fmtTime(new Date()); }
+
+/* ── 19. INIT ── */
+document.addEventListener('DOMContentLoaded',()=>{
+  initFirebase();
+  ['fCaja','fGuardado','fTransferencias','fProveedores','fGastos'].forEach(id=>$id(id).addEventListener('input',updateLive));
+  updateDate(); setInterval(updateDate,30000);
+});
+</script>
+</body>
+</html>
